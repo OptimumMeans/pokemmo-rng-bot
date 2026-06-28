@@ -1,0 +1,13 @@
+{
+  "name": "pokemmo-rng-bot",
+  "version": "1.0.0",
+  "description": "Twitch chat bot that rolls RNG catch challenges for PokeMMO",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "tmi.js": "^1.8.5"
+  }
+}
