@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const tmi = require('tmi.js');
 const {
-  TYPES, NATURES, AREAS, STARTERS, BALLS, NICKNAMES, GYMS, NUZLOCKE_RULES
+  TYPES, NATURES, AREAS, AREA_POKEMON, STARTERS, BALLS, NICKNAMES, GYMS, NUZLOCKE_RULES
 } = require('./data');
 
 // --- helpers ---------------------------------------------------------------
@@ -15,6 +15,19 @@ function pickWeighted(items) {
   const total = items.reduce((s, i) => s + (i.weight || 1), 0);
   let n = Math.random() * total;
   return (items.find((i) => (n -= i.weight || 1) < 0) || items[items.length - 1]).name;
+}
+
+// A random Pokémon catchable at the given area (null if the area has none).
+function speciesAt(area) {
+  const list = AREA_POKEMON[area];
+  return list && list.length ? pick(list) : null;
+}
+
+// Resolve a free-text area argument (e.g. "route 210") to a real area name.
+function matchArea(query) {
+  const q = query.toLowerCase();
+  return AREAS.map((a) => a.name).find((n) => n.toLowerCase() === q)
+    || AREAS.map((a) => a.name).find((n) => n.toLowerCase().includes(q));
 }
 
 // Append every roll to a log file so you have a record for the VOD / disputes.
@@ -44,7 +57,8 @@ const isMod = (tags) =>
 // --- help text -------------------------------------------------------------
 // group drives the grouped !help overview; long + example drive "!help <cmd>".
 const COMMANDS = {
-  challenge: { group: 'Rolls', mod: true, long: '!challenge — the main one: rolls a type, a Sinnoh area, AND the encounter number to catch on.', example: 'catch a Dragon-type at Route 210 — on encounter #8!' },
+  challenge: { group: 'Rolls', mod: true, long: '!challenge — the main one: rolls a real catchable Pokémon, its Sinnoh area, AND the encounter number to catch on.', example: 'catch Bibarel at Route 210 — on encounter #8!' },
+  wild: { group: 'Rolls', long: '!wild [area] — spins a Pokémon you can actually catch at a random area, or a specific one (e.g. "!wild route 210").', example: 'at Route 210, catch: Bibarel!' },
   nuzlocke: { group: 'Rolls', mod: true, long: '!nuzlocke — rolls a full random ruleset (encounter rule + faint rule + battle mode + a twist).', example: 'first encounter per area only | faint = release | Set mode | nickname every Pokémon' },
   starter: { group: 'Rolls', mod: true, long: '!starter — rolls one of the three Sinnoh starters (Turtwig, Chimchar, Piplup).', example: 'your starter is Chimchar!' },
   type: { group: 'Rolls', long: '!type — rolls a single random type you must catch.', example: 'must catch a Water-type Pokémon!' },
@@ -162,8 +176,28 @@ client.on('message', (channel, tags, message, self) => {
     // --- Rolls ---
     case 'challenge':
     case 'roll': {
-      lastRoll = `🎲 @${user} CHALLENGE: catch a ${pick(TYPES)}-type at ${pickWeighted(AREAS)} — on encounter #${rint(1, 10)}!`;
+      const area = pickWeighted(AREAS);
+      const mon = speciesAt(area);
+      const target = mon ? `${mon}` : `a ${pick(TYPES)}-type`;
+      lastRoll = `🎲 @${user} CHALLENGE: catch ${target} at ${area} — on encounter #${rint(1, 10)}!`;
       announce(lastRoll);
+      break;
+    }
+
+    // The route spin: pick a Pokémon you can actually catch at an area.
+    // "!wild" rolls a random area; "!wild route 210" spins a specific one.
+    case 'wild':
+    case 'catch': {
+      if (args.length) {
+        const area = matchArea(args.join(' '));
+        if (!area) { say(`@${user} I don't know that area. Try !area for examples.`); break; }
+        const mon = speciesAt(area);
+        announce(mon ? `🎯 @${user} at ${area}, catch: ${mon}!` : `@${user} ${area} has no wild Pokémon.`);
+      } else {
+        const area = pickWeighted(AREAS);
+        const mon = speciesAt(area);
+        announce(`🎯 @${user} go catch ${mon} at ${area}!`);
+      }
       break;
     }
     case 'nuzlocke': {
